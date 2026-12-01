@@ -5,10 +5,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #define PROGRAM_NAME "prg3mamN3149"
 #define ANSI_CYAN "\033[36m"
 #define ANSI_RESET "\033[0m"
+#define MAX_PHONE_LENGTH 17u
+#define PENDING_CAPACITY (MAX_PHONE_LENGTH + 1u)
 
 typedef struct {
     bool color;
@@ -53,8 +57,7 @@ bool parse_positive_size(const char *text, size_t *value) {
     return true;
 }
 
-bool parse_options(int argc, char **argv, Options *options,
-                          bool *version) {
+bool parse_options(int argc, char **argv, Options *options, bool *version) {
     int positional_count = 0;
 
     memset(options, 0, sizeof(*options));
@@ -123,178 +126,223 @@ bool parse_options(int argc, char **argv, Options *options,
 }
 
 bool is_digit(unsigned char ch) {
-    return ch >= (unsigned char)'0' && ch <= (unsigned char)'9';
+    return ch >= '0' && ch <= '9';
 }
 
 bool is_word_char(unsigned char ch) {
-    return (ch >= (unsigned char)'a' && ch <= (unsigned char)'z') ||
-           (ch >= (unsigned char)'A' && ch <= (unsigned char)'Z') ||
-           is_digit(ch) || ch == (unsigned char)'_';
+    return (ch >= 'a' && ch <= 'z') ||
+           (ch >= 'A' && ch <= 'Z') ||
+           is_digit(ch) || ch == '_';
 }
 
-bool take_digits(const unsigned char *text, size_t length,
-                        size_t *position, size_t count) {
-    if (*position > length || length - *position < count) {
-        return false;
-    }
+typedef enum {
+    PHONE_INVALID,
+    PHONE_NEEDS_MORE,
+    PHONE_MATCH
+} PhoneStatus;
+
+static PhoneStatus take_digits(const unsigned char *text, size_t length,
+                               size_t *position, size_t count, bool eof) {
     for (size_t i = 0u; i < count; i++) {
+        if (*position + i >= length) {
+            return eof ? PHONE_INVALID : PHONE_NEEDS_MORE;
+        }
         if (!is_digit(text[*position + i])) {
-            return false;
+            return PHONE_INVALID;
         }
     }
     *position += count;
-    return true;
+    return PHONE_MATCH;
 }
 
-/* Returns the end offset of a valid phone beginning at start, or 0. */
-size_t phone_end(const unsigned char *text, size_t length,
-                        size_t start) {
-    size_t position = start;
+static PhoneStatus phone_end(const unsigned char *text, size_t length,
+                             bool eof, size_t *end) {
+    size_t position = 0u;
     bool has_open_parenthesis = false;
+    PhoneStatus status;
 
-    if (start > 0u && is_word_char(text[start - 1u])) {
-        return 0u;
+    if (length == 0u) {
+        return eof ? PHONE_INVALID : PHONE_NEEDS_MORE;
     }
-    if (position >= length) {
-        return 0u;
-    }
-    if (text[position] == (unsigned char)'+') {
-        position++;
-        if (position >= length || text[position] != (unsigned char)'7') {
-            return 0u;
+    if (text[0] == '+') {
+        if (length < 2u) {
+            return eof ? PHONE_INVALID : PHONE_NEEDS_MORE;
         }
-        position++;
-    } else if (text[position] == (unsigned char)'8') {
-        position++;
+        if (text[1] != '7') {
+            return PHONE_INVALID;
+        }
+        position = 2u;
+    } else if (text[0] == '8') {
+        position = 1u;
     } else {
-        return 0u;
+        return PHONE_INVALID;
     }
 
-    if (position < length && text[position] == (unsigned char)'(') {
+    if (position >= length) {
+        return eof ? PHONE_INVALID : PHONE_NEEDS_MORE;
+    }
+    if (text[position] == '(') {
         has_open_parenthesis = true;
         position++;
     }
-    if (!take_digits(text, length, &position, 3u)) {
-        return 0u;
+    status = take_digits(text, length, &position, 3u, eof);
+    if (status != PHONE_MATCH) {
+        return status;
     }
     if (has_open_parenthesis) {
-        if (position >= length || text[position] != (unsigned char)')') {
-            return 0u;
+        if (position >= length) {
+            return eof ? PHONE_INVALID : PHONE_NEEDS_MORE;
+        }
+        if (text[position] != ')') {
+            return PHONE_INVALID;
         }
         position++;
     }
 
-    if (!take_digits(text, length, &position, 3u)) {
-        return 0u;
+    status = take_digits(text, length, &position, 3u, eof);
+    if (status != PHONE_MATCH) {
+        return status;
     }
-    if (position < length && text[position] == (unsigned char)'-') {
+    if (position >= length) {
+        return eof ? PHONE_INVALID : PHONE_NEEDS_MORE;
+    }
+    if (text[position] == '-') {
         position++;
     }
-    if (!take_digits(text, length, &position, 2u)) {
-        return 0u;
+    status = take_digits(text, length, &position, 2u, eof);
+    if (status != PHONE_MATCH) {
+        return status;
     }
-    if (position < length && text[position] == (unsigned char)'-') {
+    if (position >= length) {
+        return eof ? PHONE_INVALID : PHONE_NEEDS_MORE;
+    }
+    if (text[position] == '-') {
         position++;
     }
-    if (!take_digits(text, length, &position, 2u)) {
-        return 0u;
+    status = take_digits(text, length, &position, 2u, eof);
+    if (status != PHONE_MATCH) {
+        return status;
     }
-    if (position < length && is_word_char(text[position])) {
-        return 0u;
+
+    if (position == length) {
+        if (!eof) {
+            return PHONE_NEEDS_MORE;
+        }
+    } else if (is_word_char(text[position]) || text[position] == '+') {
+        return PHONE_INVALID;
     }
-    return position;
+    *end = position;
+    return PHONE_MATCH;
 }
 
-bool read_all(FILE *input, unsigned char **data, size_t *length) {
-    size_t capacity = 4096u;
-    size_t used = 0u;
-    unsigned char *buffer = malloc(capacity);
-
-    if (buffer == NULL) {
-        return false;
-    }
-    for (;;) {
-        size_t available = capacity - used;
-        size_t count = fread(buffer + used, 1u, available, input);
-        used += count;
-        if (count < available) {
-            if (ferror(input)) {
-                free(buffer);
-                return false;
-            }
-            break;
-        }
-        if (capacity > SIZE_MAX / 2u) {
-            free(buffer);
-            errno = EOVERFLOW;
-            return false;
-        }
-        capacity *= 2u;
-        unsigned char *larger = realloc(buffer, capacity);
-        if (larger == NULL) {
-            free(buffer);
-            return false;
-        }
-        buffer = larger;
-    }
-    *data = buffer;
-    *length = used;
-    return true;
+static bool put_char(FILE *output, unsigned char ch) {
+    return fputc((int)ch, output) != EOF;
 }
 
-bool write_bytes(FILE *output, const unsigned char *data, size_t length) {
-    return length == 0u || fwrite(data, 1u, length, output) == length;
-}
-
-bool stays_on_one_line(const unsigned char *text, size_t start,
-                              size_t end) {
-    for (size_t i = start; i < end; i++) {
-        if (text[i] == (unsigned char)'\n' || text[i] == (unsigned char)'\r') {
+static bool write_pending(FILE *output, const unsigned char *pending,
+                          size_t length) {
+    for (size_t i = 0u; i < length; i++) {
+        if (!put_char(output, pending[i])) {
             return false;
         }
     }
     return true;
 }
 
-bool transform(const unsigned char *input, size_t length,
-                      FILE *output, const Options *options) {
-    size_t cursor = 0u;
-    size_t copied_until = 0u;
+static void remove_pending(unsigned char *pending, size_t *length,
+                           size_t count) {
+    *length -= count;
+    for (size_t i = 0u; i < *length; i++) {
+        pending[i] = pending[i + count];
+    }
+}
+
+static bool transform(FILE *input, FILE *output, const Options *options) {
+    unsigned char pending[PENDING_CAPACITY];
+    size_t pending_length = 0u;
     size_t match_number = 0u;
+    int previous_char = EOF;
+    bool eof = false;
 
-    while (cursor < length) {
-        size_t end = phone_end(input, length, cursor);
-        if (end != 0u && options->same_line &&
-            !stays_on_one_line(input, cursor, end)) {
-            end = 0u;
-        }
-        if (end != 0u) {
-            bool selected;
-            if (match_number == SIZE_MAX) {
-                fprintf(stderr, "Ошибка: слишком много совпадений.\n");
-                return false;
-            }
-            match_number++;
-            selected = match_number >= options->first &&
-                       match_number <= options->last;
-            if (selected) {
-                const char *opening = options->color ? ANSI_CYAN : "**";
-                const char *closing = options->color ? ANSI_RESET : "**";
-                if (!write_bytes(output, input + copied_until,
-                                 cursor - copied_until) ||
-                    fputs(opening, output) == EOF ||
-                    !write_bytes(output, input + cursor, end - cursor) ||
-                    fputs(closing, output) == EOF) {
+    while (!eof || pending_length > 0u) {
+        bool wait_for_input = false;
+        while (pending_length > 0u && !wait_for_input) {
+            bool candidate_start = pending[0] == '+' ||
+                                   pending[0] == '8';
+            bool previous_is_word = previous_char != EOF &&
+                (is_word_char(previous_char) || previous_char == '+');
+            if (!candidate_start || previous_is_word) {
+                if (!put_char(output, pending[0])) {
                     return false;
                 }
-                copied_until = end;
+                previous_char = (int)pending[0];
+                remove_pending(pending, &pending_length, 1u);
+                continue;
             }
-            cursor = end;
-        } else {
-            cursor++;
+
+            size_t end = 0u;
+            PhoneStatus status = phone_end(pending, pending_length, eof, &end);
+            if (status == PHONE_NEEDS_MORE) {
+                wait_for_input = true;
+            } else if (status == PHONE_INVALID) {
+                if (!put_char(output, pending[0])) {
+                    return false;
+                }
+                previous_char = (int)pending[0];
+                remove_pending(pending, &pending_length, 1u);
+            } else {
+                if (match_number == SIZE_MAX) {
+                    (void)fprintf(stderr, "Ошибка: слишком много совпадений.\n");
+                    return false;
+                }
+                match_number++;
+                bool selected = match_number >= options->first &&
+                                match_number <= options->last;
+                if (selected &&
+                    fputs(options->color ? ANSI_CYAN : "**", output) == EOF) {
+                    return false;
+                }
+                if (!write_pending(output, pending, end)) {
+                    return false;
+                }
+                if (selected &&
+                    fputs(options->color ? ANSI_RESET : "**", output) == EOF) {
+                    return false;
+                }
+                previous_char = (int)pending[end - 1u];
+                remove_pending(pending, &pending_length, end);
+            }
+        }
+
+        if (!eof && (wait_for_input || pending_length < PENDING_CAPACITY)) {
+            int ch = fgetc(input);
+            if (ch == EOF) {
+                if (ferror(input)) {
+                    return false;
+                }
+                eof = true;
+            } else {
+                pending[pending_length++] = ch;
+            }
+        } else if (!eof && pending_length == PENDING_CAPACITY) {
+            (void)fprintf(stderr, "Ошибка: переполнение внутреннего буфера.\n");
+            return false;
         }
     }
-    return write_bytes(output, input + copied_until, length - copied_until);
+    (void)options->same_line; /* Phone syntax contains no line breaks. */
+    return true;
+}
+
+static bool output_is_input(FILE *input, const char *output_path) {
+    struct stat input_info;
+    struct stat output_info;
+
+    if (fstat(fileno(input), &input_info) != 0 ||
+        stat(output_path, &output_info) != 0) {
+        return false;
+    }
+    return input_info.st_dev == output_info.st_dev &&
+           input_info.st_ino == output_info.st_ino;
 }
 
 int main(int argc, char **argv) {
@@ -302,8 +350,6 @@ int main(int argc, char **argv) {
     bool version;
     FILE *input = stdin;
     FILE *output = stdout;
-    unsigned char *data = NULL;
-    size_t length = 0u;
     bool success;
 
     if (!parse_options(argc, argv, &options, &version)) {
@@ -316,35 +362,35 @@ int main(int argc, char **argv) {
     }
 
     if (options.input_path != NULL) {
-        input = fopen(options.input_path, "rb");  // maybe only "r"
+        input = fopen(options.input_path, "rb");
         if (input == NULL) {
             fprintf(stderr, "Ошибка: не удалось открыть файл %s: %s\n", options.input_path, strerror(errno));
             return 2;
         }
     }
-    if (!read_all(input, &data, &length)) {
-        fprintf(stderr, "Ошибка: не удалось прочитать входные данные: %s\n", strerror(errno));
-        if (input != stdin) {
-            fclose(input);
-        }
-        return 2;
-    }
-    if (input != stdin && fclose(input) != 0) {
-        fprintf(stderr, "Ошибка: не удалось закрыть входной файл: %s\n", strerror(errno));
-        free(data);
-        return 2;
-    }
     if (options.output_path != NULL) {
+        if (output_is_input(input, options.output_path)) {
+            fprintf(stderr, "Ошибка: входной и выходной файлы совпадают.\n");
+            if (input != stdin) {
+                (void)fclose(input);
+            }
+            return 2;
+        }
         output = fopen(options.output_path, "wb");
         if (output == NULL) {
             fprintf(stderr, "Ошибка: не удалось открыть файл %s: %s\n", options.output_path, strerror(errno));
-            free(data);
+            if (input != stdin) {
+                (void)fclose(input);
+            }
             return 2;
         }
     }
 
-    success = transform(data, length, output, &options);
-    free(data);
+    success = transform(input, output, &options);
+    if (input != stdin && fclose(input) != 0) {
+        fprintf(stderr, "Ошибка: не удалось закрыть входной файл: %s\n", strerror(errno));
+        success = false;
+    }
     if (output != stdout && fclose(output) != 0) {
         fprintf(stderr, "Ошибка: не удалось записать выходной файл: %s\n", strerror(errno));
         return 2;
