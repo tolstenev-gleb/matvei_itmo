@@ -1,21 +1,35 @@
-.PHONY: all nasm c clean FORCE
+.PHONY: all nasm c test clean 
 
 NAME = prg1mamN3149
 TYPE_SIZE ?= 2
+CC = gcc
 CFLAGS = -Wall -Wextra -Werror
 
 all: $(NAME)
 
 nasm: $(NAME)
 
-$(NAME): $(NAME)_n.S FORCE
+$(NAME): $(NAME)_n.S 
 	nasm -D TYPE_SIZE=$(TYPE_SIZE) -f elf64 $< -o $(NAME)_n.o
 	$(CC) -no-pie $(NAME)_n.o -o $@
 
 c: $(NAME)_c.c
 	$(CC) $(CFLAGS) $< -o $(NAME)_c
 
+test:	$(NAME)_n.S 
+# Test uint16: 2 bytes variable
+	@nasm -D TYPE_maiSIZE=2 -f elf64 $< -o $(NAME)_n.o
+	@$(CC) -no-pie $(NAME)_n.o -o $(NAME)
+	@bash test_uint16.sh
+# Test uint32: 4 bytes variable
+	@nasm -D TYPE_SIZE=4 -f elf64 $< -o $(NAME)_n.o
+	@$(CC) -no-pie $(NAME)_n.o -o $(NAME)
+	@bash test_uint32.sh
+# Test uint64: 8 bytes variable
+	@nasm -D TYPE_SIZE=8 -f elf64 $< -o $(NAME)_n.o
+	@$(CC) -no-pie $(NAME)_n.o -o $(NAME)
+	@bash test_uint64.sh
+
 clean:
 	rm -f $(NAME) $(NAME)_n $(NAME)_n.o $(NAME)_c
 
-FORCE:
