@@ -108,27 +108,19 @@ INT_TYPE transform_number(INT_TYPE value) {
 // Переводит число из строки text в INT_TYPE, записывает его по указателю ptr_value,
 // и возвращает статус: true - успешное преобразование, false - ошибка
 bool parse_uint(const char *text, INT_TYPE *ptr_value) {
-    char *end = NULL;
-    unsigned long long parsed_number = 0u;
+    unsigned long long int parsed_number = 0u; // задаём 0 как unsigned (беззнаковый)
 
     errno = 0;
-    parsed_number = strtoull(text, &end, 10);
-
-    if (errno != 0 || end == text || *end != '\0') {
-        // errno будет не нулевым (конкретно значение ERANGE), если был указан знак минуса в исходном числе, то возвращается абсолютное значение результата преобразования. Если абсолютное значение вызовет "переполнение", то устанавливается ERANGE
-
-        // end == text - в строке вообще нет цифр
-
-        // *end != '\0' - если цифры есть, но попались другие символы (не цифры)
-
+    int r = sscanf(text, "%llu", &parsed_number);
+    if (r == 0 || errno == ERANGE){
         return false;
     }
 
-    if (parsed_number > (INT_TYPE)-1) { // (INT_TYPE)-1 - максимально возможное число (все биты в единице)
+    if (parsed_number > (unsigned int)-1) { // (unsigned int)-1 - максимально возможное число (все биты в единице)
         return false;
     }
 
-    *ptr_value = (INT_TYPE)parsed_number;
+    *ptr_value = (unsigned int)parsed_number;
     return true;
 }
 
