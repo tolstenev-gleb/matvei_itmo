@@ -1,4 +1,4 @@
-.PHONY: all nasm c test clean 
+.PHONY: all nasm c dis test clean 
 
 NAME = prg1mamN3149
 TYPE_SIZE ?= 2
@@ -15,6 +15,11 @@ $(NAME): $(NAME)_n.S
 
 c: $(NAME)_c.c
 	$(CC) $(CFLAGS) $< -o $(NAME)_c
+
+# disassembly C
+dis: $(NAME)_c.c
+	$(CC) $(CFLAGS) $< -o $(NAME)_c
+	objdump -d --disassembler-options=intel $(NAME)_c > disassembler.txt
 
 test:	$(NAME)_n.S 
 # Test uint16: 2 bytes variable
