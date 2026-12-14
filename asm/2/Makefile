@@ -36,5 +36,5 @@ test:	$(NAME)_n.S
 	@bash test_uint64.sh
 
 clean:
-	rm -f $(NAME) $(NAME)_n $(NAME)_n.o $(NAME)_c
+	rm -f $(NAME) $(NAME)_n $(NAME)_n.o $(NAME)_c disassembler.txt
 
