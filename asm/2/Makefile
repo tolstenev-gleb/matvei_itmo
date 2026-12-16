@@ -1,4 +1,4 @@
-.PHONY: all nasm c dis test clean 
+.PHONY: all nasm c dis test clean 16 32 64
 
 NAME = prg1mamN3149
 CFLAGS = -Wall -Wextra -Werror
@@ -36,3 +36,14 @@ test:	$(NAME)_n.S
 clean:
 	rm -f $(NAME) $(NAME)_n $(NAME)_n.o $(NAME)_c disassembler.txt
 
+16:
+	nasm -D COUNT_BYTES=2 -f elf64 $(NAME)_n.S -o $(NAME)_n.o
+	gcc -no-pie $(NAME)_n.o -o $(NAME)
+
+32:
+	nasm -D COUNT_BYTES=4 -f elf64 $(NAME)_n.S -o $(NAME)_n.o
+	gcc -no-pie $(NAME)_n.o -o $(NAME)
+
+64:
+	nasm -D COUNT_BYTES=8 -f elf64 $(NAME)_n.S -o $(NAME)_n.o
+	gcc -no-pie $(NAME)_n.o -o $(NAME)
