@@ -1,6 +1,6 @@
 #!/bin/sh
 
-PROGRAM="./prg1mamN3149"
+PROGRAM="./inf2mamN3149"
 SUCCESS=0
 COUNT_TESTS=0
 

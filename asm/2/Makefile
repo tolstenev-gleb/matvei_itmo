@@ -1,6 +1,6 @@
 .PHONY: all nasm c dis test clean 16 32 64
 
-NAME = prg1mamN3149
+NAME = inf2mamN3149
 CFLAGS = -Wall -Wextra -Werror
 
 all: $(NAME)
