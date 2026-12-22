@@ -214,13 +214,13 @@ transform_number:
                                             ; проверяем, не пересеклись ли индексы для обмена
     mov     eax, [left_index]               ; копируем значение left_index в eax
     cmp     eax, [right_index]              ; сравниваем left_index с right_index
-    jge     .done                           ; выходим из цикла, если left_index >= right_index (jge - jump if greater than)
+    jge     .done                           ; выходим из цикла, если left_index >= right_index (jge - jump if greater or equal)
 
 .find_left:                                 ; ищем симметричный байт с левого края
                                             ; проверяем, не пересеклись ли индексы для обмена
     mov     eax, [left_index]               ; копируем значение left_index в eax
     cmp     eax, [right_index]              ; сравниваем left_index с right_index
-    jge     .done                           ; выходим из цикла, если left_index >= right_index (jge - jump if greater than)
+    jge     .done                           ; выходим из цикла, если left_index >= right_index (jge - jump if greater or equal)
 
     mov     rdi, [value]                    ; устанавливаем value      первым аргументом для get_byte, в rdi
     mov     esi, [left_index]               ; устанавливаем left_index вторым аргументом для get_byte, в esi
@@ -242,7 +242,7 @@ transform_number:
                                             ; проверяем, не пересеклись ли индексы для обмена
     mov     eax, [left_index]               ; копируем значение left_index в eax
     cmp     eax, [right_index]              ; сравниваем left_index с right_index
-    jge     .done                           ; выходим из цикла, если left_index >= right_index (jge - jump if greater than)
+    jge     .done                           ; выходим из цикла, если left_index >= right_index (jge - jump if greater or equal)
     
     mov     rdi, [value]                    ; устанавливаем value первым аргументом для get_byte, в rdi                    
     mov     esi, [right_index]              ; устанавливаем right_index вторым аргументом для get_byte, в esi               
@@ -288,7 +288,7 @@ transform_number:
     jmp     .loop                           ; переходим к .loop
 
 .done:                                      ; завершаем преобразование и готовит результат к возврату
-    mov     rax, [result]                   ; копируем значение [result] в rax
+    mov     rax, [result]                   ; копируем значение [result] в rax для возврата из функции преобразованного значения
                                             ; восстанавливаем стековый фрейм
     mov     rsp, rbp                        ; устанавливаем rbp вершиной стека
     pop     rbp                             ; извлекаем из стека предыдущий адрес и устанавливаем его в rbp
@@ -371,7 +371,7 @@ main:
     
     mov     rdi, [value]                    ; передаём значение value в rdi, в качестве параметра для
     call    transform_number                ; вызываем функцию transform_number(value)
-    
+
     mov     rdi, rax                        ; результат преобразования (rax) записываем в rdi, в качестве параметра для print_bits(value)
     call    print_bits                      ; вызываем функцию print_bits
     mov     eax, 0                          ; устанавливаем 0 в eax в качестве кода возврата (return 0)
